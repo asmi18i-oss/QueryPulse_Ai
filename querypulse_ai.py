@@ -8,7 +8,7 @@ Original file is located at
 """
 
      
-!wget -q -O cloudflared-linux-amd64.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+
 !dpkg -i cloudflared-linux-amd64.deb
 print("✅ All Enterprise Packages & Tunnel Installed!")
 
