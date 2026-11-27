@@ -7,7 +7,7 @@ Original file is located at
     https://colab.research.google.com/drive/1YvoDrznHWVPtKDT5D8vI35hfAoPfnarp
 """
 
-     -q -U streamlit duckdb pandas numpy plotly google-genai openpyxl tabulate razorpay
+     
 !wget -q -O cloudflared-linux-amd64.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
 !dpkg -i cloudflared-linux-amd64.deb
 print("✅ All Enterprise Packages & Tunnel Installed!")
