@@ -757,35 +757,6 @@ print("✅ All Enterprise Packages & Tunnel Installed!")
 #         st.success("✅ Session RAM, chat history, aur DuckDB memory tables permanently wipe kar diye gaye hain!")
 
 import os
-import re
-import subprocess
-import time
-
-try:
-  from google.colab import userdata
-
-  os.environ["GEMINI_API_KEY"] = userdata.get("GEMINI_API_KEY")
-except Exception:
-  pass
-
-
-subprocess.Popen(["streamlit", "run", "app.py", "--server.port", "8501"])
-time.sleep(3)
-
-tunnel = subprocess.Popen(
-    ["cloudflared", "tunnel", "--url", "http://localhost:8501"],
-    stdout=subprocess.PIPE,
-    stderr=subprocess.STDOUT,
-    text=True,
-)
-
-for line in tunnel.stdout:
-  match = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", line)
-  if match:
-    print(
-        "\n🚀 Aapka Enterprise BI & 3D Robot App Live Hai:\n", match.group(0)
-    )
-    break
 
 # Commented out IPython magic to ensure Python compatibility.
 
