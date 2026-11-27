@@ -768,7 +768,7 @@ try:
 except Exception:
   pass
 
-!pkill -f streamlit
+
 subprocess.Popen(["streamlit", "run", "app.py", "--server.port", "8501"])
 time.sleep(3)
 
