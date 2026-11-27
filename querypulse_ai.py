@@ -9,7 +9,7 @@ Original file is located at
 
      
 
-!dpkg -i cloudflared-linux-amd64.deb
+
 print("✅ All Enterprise Packages & Tunnel Installed!")
 
 # Commented out IPython magic to ensure Python compatibility.
