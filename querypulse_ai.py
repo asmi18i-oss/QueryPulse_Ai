@@ -788,7 +788,7 @@ for line in tunnel.stdout:
     break
 
 # Commented out IPython magic to ensure Python compatibility.
-# %%writefile requirements.txt
+
 # streamlit
 # duckdb
 # pandas
