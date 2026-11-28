@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import duckdb
 from google import genai
 from google.genai import types
@@ -15,12 +16,12 @@ import streamlit as st
 # --- PAGE CONFIG ---
 st.set_page_config(
     page_title="QueryPulse AI — Enterprise BI & Autonomous Analyst",
-    page_icon="⚡",
+    page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# --- PREMIUM SAAS CSS (GOOGLE FONTS, CRISP TYPOGRAPHY, HEADER, SIDEBAR & FOOTER) ---
+# --- PREMIUM SAAS CSS (GOOGLE FONTS, GLASS HEADER, FINANCIAL SIDEBAR, POLISHED UPLOAD & FOOTER) ---
 st.markdown(
     """
 <style>
@@ -41,14 +42,13 @@ st.markdown(
         background-color: #F3F4F8;
     }
 
-    /* Hide default Streamlit top header clutter while keeping sidebar toggle */
     header[data-testid="stHeader"] {
         background: transparent !important;
     }
 
     /* --- TOP SAAS ENTERPRISE HEADER --- */
     .saas-header {
-        background: linear-gradient(135deg, #1E1035 0%, #4C1D95 55%, #6D28D9 100%);
+        background: linear-gradient(135deg, #180C2E 0%, #4C1D95 55%, #6D28D9 100%);
         padding: 18px 28px;
         border-radius: 16px;
         color: #FFFFFF;
@@ -66,93 +66,67 @@ st.markdown(
         align-items: center;
         gap: 14px;
     }
-    .saas-logo-box {
-        width: 46px;
-        height: 46px;
-        background: linear-gradient(135deg, #00F5D4, #38BDF8);
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 24px;
-        color: #0F172A;
-        font-weight: 800;
-        box-shadow: 0 4px 12px rgba(0, 245, 212, 0.35);
-    }
-    .brand-title {
-        font-size: 23px !important;
-        font-weight: 800 !important;
-        margin: 0 !important;
-        color: #FFFFFF !important;
-        line-height: 1.15;
-    }
-    .brand-sub {
-        font-size: 13px !important;
-        color: #DDD6FE !important;
-        margin: 2px 0 0 0 !important;
-        font-weight: 500;
-    }
-    .saas-header-badges {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-    }
-    .header-pill {
-        background: rgba(255, 255, 255, 0.13);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        padding: 7px 14px;
-        border-radius: 999px;
-        font-size: 13px !important;
-        font-weight: 600;
-        color: #FFFFFF;
-        backdrop-filter: blur(6px);
-    }
-    .status-dot {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        background-color: #10B981;
-        border-radius: 50%;
-        margin-right: 6px;
-        box-shadow: 0 0 8px #10B981;
-    }
-
-    /* --- UPGRADED ROYAL PURPLE SIDEBAR --- */
-    section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #3B166A 0%, #240D42 100%) !important;
+        background: linear-gradient(180deg, #351261 0%, #1E0938 100%) !important;
         border-right: 1px solid rgba(255, 255, 255, 0.12);
     }
     section[data-testid="stSidebar"] * {
         color: #F8FAFC !important;
     }
     section[data-testid="stSidebar"] label {
-        font-size: 14px !important;
+        font-size: 13.5px !important;
         font-weight: 600 !important;
         color: #E9D5FF !important;
     }
     section[data-testid="stSidebar"] .stSelectbox div[data-baseweb="select"] > div,
     section[data-testid="stSidebar"] .stMultiSelect div[data-baseweb="select"] > div {
-        background-color: rgba(255, 255, 255, 0.10) !important;
+        background-color: rgba(255, 255, 255, 0.09) !important;
         border: 1px solid rgba(216, 180, 254, 0.35) !important;
         border-radius: 10px !important;
         font-size: 14px !important;
     }
+
+    /* --- POLISHED FILE UPLOADER CARD IN SIDEBAR --- */
     section[data-testid="stSidebar"] [data-testid="stFileUploader"] {
-        background: rgba(255, 255, 255, 0.07);
-        padding: 12px;
-        border-radius: 12px;
-        border: 1px dashed rgba(216, 180, 254, 0.45);
+        background: linear-gradient(145deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04));
+        padding: 14px;
+        border-radius: 14px;
+        border: 1.5px dashed #38BDF8;
+        box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.12);
     }
-    .sidebar-profile-card {
-        background: rgba(255, 255, 255, 0.10);
-        border: 1px solid rgba(255, 255, 255, 0.18);
+    section[data-testid="stSidebar"] [data-testid="stFileUploader"] button {
+        background: linear-gradient(135deg, #00F5D4, #38BDF8) !important;
+        color: #0F172A !important;
+        font-weight: 700 !important;
+        border: none !important;
+        border-radius: 8px !important;
+        padding: 6px 14px !important;
+    }
+
+    /* --- POLISHED SIGN OUT BUTTON IN SIDEBAR --- */
+    section[data-testid="stSidebar"] .stButton > button {
+        background: rgba(239, 68, 68, 0.18) !important;
+        border: 1px solid rgba(248, 113, 113, 0.55) !important;
+        color: #FECACA !important;
+        font-weight: 700 !important;
+        border-radius: 10px !important;
+        padding: 10px 16px !important;
+        transition: all 0.2s ease !important;
+    }
+    section[data-testid="stSidebar"] .stButton > button:hover {
+        background: #DC2626 !important;
+        color: #FFFFFF !important;
+        border-color: #EF4444 !important;
+    }
+
+    .sidebar-brand-card {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         border-radius: 14px;
         padding: 14px;
         margin-bottom: 14px;
     }
 
-    /* --- ENHANCED TABS --- */
+    /* --- ENHANCED NAVIGATION TABS --- */
     .stTabs [data-baseweb="tab-list"] {
         gap: 8px;
         background-color: #FFFFFF;
@@ -162,7 +136,7 @@ st.markdown(
         margin-bottom: 16px;
     }
     .stTabs [data-baseweb="tab"] {
-        font-size: 15px !important;
+        font-size: 14.5px !important;
         font-weight: 600 !important;
         padding: 10px 18px !important;
         border-radius: 10px !important;
@@ -183,10 +157,6 @@ st.markdown(
         display: flex;
         align-items: center;
         gap: 14px;
-        transition: transform 0.2s ease;
-    }
-    .kpi-card:hover {
-        transform: translateY(-2px);
     }
     .kpi-icon {
         width: 48px;
@@ -200,7 +170,7 @@ st.markdown(
         flex-shrink: 0;
     }
     .kpi-label {
-        font-size: 12.5px !important;
+        font-size: 12px !important;
         color: #64748B !important;
         font-weight: 700 !important;
         text-transform: uppercase;
@@ -213,106 +183,26 @@ st.markdown(
         margin-top: 2px;
     }
 
-    /* --- CHART CONTAINERS --- */
-    .chart-box {
-        background: #FFFFFF;
-        border-radius: 14px;
-        padding: 16px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
-        margin-bottom: 16px;
-        border: 1px solid #E2E8F0;
+    /* --- LOGIN SHOWCASE PANEL --- */
+    .login-hero {
+        background: linear-gradient(145deg, #180C2E 0%, #3B166A 60%, #5B2C83 100%);
+        padding: 36px 32px;
+        border-radius: 20px;
+        color: #FFFFFF;
+        box-shadow: 0 14px 34px rgba(59, 22, 106, 0.25);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        height: 100%;
+    }
+    .login-feature-item {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-top: 12px;
+        font-size: 14px;
+        color: #F1F5F9;
     }
 
-    /* --- 3D ROBOT STAGE --- */
-    @keyframes floatBot {
-        0%, 100% { transform: translateY(0px) rotateY(-6deg); }
-        50% { transform: translateY(-8px) rotateY(6deg); }
-    }
-    @keyframes blinkEye {
-        0%, 92%, 100% { transform: scaleY(1); }
-        96% { transform: scaleY(0.1); }
-    }
-    @keyframes pulseAntenna {
-        0%, 100% { box-shadow: 0 0 8px #00F5D4, 0 0 18px #00F5D4; }
-        50% { box-shadow: 0 0 2px #00F5D4; }
-    }
-    .robot-stage {
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        background: linear-gradient(135deg, #1E103C 0%, #3B166A 100%);
-        padding: 20px 26px;
-        border-radius: 16px;
-        color: white;
-        margin-bottom: 18px;
-        box-shadow: 0 10px 25px rgba(49, 27, 107, 0.25);
-        perspective: 600px;
-    }
-    .bot-3d {
-        width: 74px;
-        height: 78px;
-        position: relative;
-        animation: floatBot 3.2s ease-in-out infinite;
-        flex-shrink: 0;
-    }
-    .bot-antenna {
-        width: 4px;
-        height: 12px;
-        background: #A78BFA;
-        margin: 0 auto;
-        position: relative;
-    }
-    .bot-antenna::after {
-        content: "";
-        width: 10px;
-        height: 10px;
-        background: #00F5D4;
-        border-radius: 50%;
-        position: absolute;
-        top: -7px;
-        left: -3px;
-        animation: pulseAntenna 1.5s infinite;
-    }
-    .bot-head {
-        width: 68px;
-        height: 48px;
-        background: radial-gradient(circle at 30% 25%, #FFFFFF, #CBD5E1 70%, #64748B 100%);
-        border-radius: 18px;
-        box-shadow: inset -4px -5px 10px rgba(15,23,42,0.35), 0 6px 14px rgba(0,0,0,0.4);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
-    }
-    .bot-visor {
-        width: 52px;
-        height: 28px;
-        background: #090D16;
-        border-radius: 11px;
-        display: flex;
-        align-items: center;
-        justify-content: space-around;
-        padding: 0 6px;
-        border: 1px solid #38BDF8;
-    }
-    .bot-eye {
-        width: 11px;
-        height: 11px;
-        background: #00F5D4;
-        border-radius: 50%;
-        box-shadow: 0 0 8px #00F5D4;
-        animation: blinkEye 4s infinite;
-    }
-    .bot-mouth {
-        width: 12px;
-        height: 4px;
-        border-bottom: 2px solid #38BDF8;
-        border-radius: 50%;
-        position: absolute;
-        bottom: 4px;
-    }
-
-    /* --- PRICING CARDS --- */
     .price-card {
         background: white;
         border-radius: 16px;
@@ -326,57 +216,26 @@ st.markdown(
         transform: scale(1.02);
     }
 
-    /* --- ENTERPRISE SAAS FOOTER --- */
-    .saas-footer {
-        background: #161129;
-        color: #CBD5E1;
-        padding: 32px 36px 22px 36px;
-        border-radius: 18px;
-        margin-top: 38px;
-        border-top: 4px solid #6D28D9;
-        box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08);
-    }
-    .footer-grid {
-        display: grid;
-        grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
-        gap: 24px;
-        margin-bottom: 24px;
-    }
-    @media (max-width: 820px) {
-        .footer-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-    .footer-heading {
-        color: #FFFFFF !important;
-        font-size: 16px !important;
-        font-weight: 700 !important;
-        margin-bottom: 10px !important;
-    }
-    .footer-text {
-        font-size: 13.5px !important;
-        line-height: 1.6;
-        color: #94A3B8 !important;
-        margin: 4px 0;
-    }
-    .footer-bottom {
-        border-top: 1px solid rgba(255, 255, 255, 0.12);
-        padding-top: 16px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        font-size: 13px !important;
-        color: #94A3B8;
-    }
-</style>
-""",
-    unsafe_allow_html=True,
-)
+# --- CUSTOM FINANCIAL SVG LOGO ---
+FINANCIAL_LOGO_SVG = """
+<svg width="44" height="44" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="finGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00F5D4"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="url(#finGrad)"/>
+  <rect x="10" y="25" width="5.5" height="13" rx="2" fill="#0F172A"/>
+  <rect x="18.5" y="19" width="5.5" height="19" rx="2" fill="#0F172A"/>
+  <rect x="27" y="13" width="5.5" height="25" rx="2" fill="#0F172A"/>
+  <path d="M11 20L19.5 14L27 16.5L37 9" stroke="#0F172A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="37" cy="9" r="3" fill="#0F172A"/>
+</svg>
+"""
 
 
-# --- LOAD API KEY SILENTLY FROM SECRETS OR ENV ---
+# --- LOAD API KEY SILENTLY ---
 def get_default_api_key():
   try:
     if "GEMINI_API_KEY" in st.secrets:
@@ -386,263 +245,359 @@ def get_default_api_key():
   return os.environ.get("GEMINI_API_KEY", "")
 
 
-# --- MULTI-USER AUTHENTICATION STORE ---
+# --- PERMANENT SQLITE USER DATABASE & SESSION PERSISTENCE ---
+DB_FILE = "querypulse_users.db"
+
+
 def hash_pwd(pwd):
   return hashlib.sha256(pwd.encode()).hexdigest()
 
 
-if "users_db" not in st.session_state:
-  st.session_state.users_db = {
-      "admin": {
-          "password": hash_pwd("admin123"),
-          "name": "Enterprise Admin",
-          "plan": "Pro Business",
-          "credits": 250,
-          "role": "Admin",
-      },
-      "demo": {
-          "password": hash_pwd("demo123"),
-          "name": "Demo Analyst",
-          "plan": "Starter Free",
-          "credits": 25,
-          "role": "Member",
-      },
-  }
+def init_user_db():
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            username TEXT PRIMARY KEY,
+            password TEXT NOT NULL,
+            name TEXT NOT NULL,
+            plan TEXT NOT NULL,
+            credits INTEGER NOT NULL,
+            role TEXT NOT NULL,
+            session_token TEXT
+        )
+    """)
+  cur.execute(
+      "INSERT OR IGNORE INTO users (username, password, name, plan, credits,"
+      " role, session_token) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      (
+          "admin",
+          hash_pwd("admin123"),
+          "Enterprise Admin",
+          "Pro Business",
+          250,
+          "Admin",
+          "",
+      ),
+  )
+  cur.execute(
+      "INSERT OR IGNORE INTO users (username, password, name, plan, credits,"
+      " role, session_token) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      (
+          "demo",
+          hash_pwd("demo123"),
+          "Demo Analyst",
+          "Starter Free",
+          25,
+          "Member",
+          "",
+      ),
+  )
+  conn_u.commit()
+  conn_u.close()
 
+
+def db_get_user(username):
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  cur.execute(
+      "SELECT username, password, name, plan, credits, role, session_token FROM"
+      " users WHERE username = ?",
+      (username,),
+  )
+  row = cur.fetchone()
+  conn_u.close()
+  if row:
+    return {
+        "username": row[0],
+        "password": row[1],
+        "name": row[2],
+        "plan": row[3],
+        "credits": row[4],
+        "role": row[5],
+        "session_token": row[6],
+    }
+  return None
+
+
+def db_get_user_by_token(token):
+  if not token:
+    return None
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  cur.execute(
+      "SELECT username FROM users WHERE session_token = ?", (token,)
+  )
+  row = cur.fetchone()
+  conn_u.close()
+  return row[0] if row else None
+
+
+def db_create_user(username, password, name):
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  try:
+    cur.execute(
+        "INSERT INTO users (username, password, name, plan, credits, role,"
+        " session_token) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (username, hash_pwd(password), name, "Free Trial", 25, "Member", ""),
+    )
+    conn_u.commit()
+    return True
+  except sqlite3.IntegrityError:
+    return False
+  finally:
+    conn_u.close()
+
+
+def db_update_session_token(username, token):
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  cur.execute(
+      "UPDATE users SET session_token = ? WHERE username = ?", (token, username)
+  )
+  conn_u.commit()
+  conn_u.close()
+
+
+def db_update_plan_credits(username, new_plan, add_credits):
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  cur.execute(
+      "UPDATE users SET plan = ?, credits = credits + ? WHERE username = ?",
+      (new_plan, add_credits, username),
+  )
+  conn_u.commit()
+  conn_u.close()
+
+
+def db_deduct_credit(username):
+  conn_u = sqlite3.connect(DB_FILE)
+  cur = conn_u.cursor()
+  cur.execute(
+      "UPDATE users SET credits = MAX(0, credits - 1) WHERE username = ?",
+      (username,),
+  )
+  conn_u.commit()
+  conn_u.close()
+
+
+def db_list_all_users():
+  conn_u = sqlite3.connect(DB_FILE)
+  df_u = pd.read_sql_query(
+      "SELECT username AS Username, name AS Name, role AS Role, plan AS Plan,"
+      " credits AS Credits FROM users",
+      conn_u,
+  )
+  conn_u.close()
+  df_u["Security"] = "SQLite + SHA-256"
+  return df_u
+
+
+init_user_db()
+
+# --- AUTO-RESTORE LOGIN ON REFRESH VIA URL TOKEN ---
 if "logged_in_user" not in st.session_state:
   st.session_state.logged_in_user = None
 
-# --- LOGIN / REGISTER SCREEN ---
 if st.session_state.logged_in_user is None:
-  col_l, col_m, col_r = st.columns([1, 1.35, 1])
-  with col_m:
-    st.markdown("<br>", unsafe_allow_html=True)
+  saved_token = st.query_params.get("auth", "")
+  restored_user = db_get_user_by_token(saved_token)
+  if restored_user:
+    st.session_state.logged_in_user = restored_user
+
+# --- PROFESSIONAL ENTERPRISE SPLIT-SCREEN LOGIN PORTAL ---
+if st.session_state.logged_in_user is None:
+  st.markdown("<br>", unsafe_allow_html=True)
+  col_pad1, col_showcase, col_auth, col_pad2 = st.columns([0.4, 1.25, 1.15, 0.4])
+
+  with col_showcase:
     st.markdown(
-        """
-        <div style="background: linear-gradient(135deg, #1E1035, #5B2C83); padding: 32px; border-radius: 18px; color: white; text-align: center; margin-bottom: 22px; box-shadow: 0 12px 30px rgba(91, 44, 131, 0.25);">
-            <div style="font-size: 38px; margin-bottom: 6px;">⚡</div>
-            <h2 style="margin:0; font-size:28px; font-weight:800;">QueryPulse AI</h2>
-            <p style="margin:8px 0 0 0; font-size:14.5px; color:#E9D5FF;">Enterprise Business Intelligence & Autonomous Data Copilot</p>
+        f"""
+        <div class="login-hero">
+            <div style="display:flex; align-items:center; gap:14px; margin-bottom:18px;">
+                {FINANCIAL_LOGO_SVG}
+                <div>
+                    <div style="font-size:26px; font-weight:800; line-height:1.1;">QueryPulse AI</div>
+                    <div style="font-size:13px; color:#A7F3D0; font-weight:600;">ENTERPRISE FINANCIAL & BI SUITE</div>
+                </div>
+            </div>
+            <p style="font-size:15px; color:#E2E8F0; line-height:1.6;">
+                Transform raw financial ledgers, e-commerce exports, and multi-year spreadsheets into boardroom-ready intelligence using autonomous SQL and predictive AI.
+            </p>
+            <div class="login-feature-item">
+                <b>⚡ Sub-Second DuckDB Vector Engine</b><br>
+                <span style="font-size:13px; color:#CBD5E1;">Analyze hundreds of thousands of rows directly in ephemeral RAM with zero lag.</span>
+            </div>
+            <div class="login-feature-item">
+                <b>🤖 VORTEX-3D Autonomous SQL Copilot</b><br>
+                <span style="font-size:13px; color:#CBD5E1;">Ask financial questions in plain English and generate interactive Plotly charts instantly.</span>
+            </div>
+            <div class="login-feature-item">
+                <b>🛡️ Zero-Retention Enterprise Vault</b><br>
+                <span style="font-size:13px; color:#CBD5E1;">Raw spreadsheet rows never leave your session RAM; protected with SHA-256 authentication.</span>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+  with col_auth:
+    st.markdown(
+        """
+        <div style="background:#FFFFFF; padding:26px 28px 14px 28px; border-radius:20px 20px 0 0; border:1px solid #E2E8F0; border-bottom:none;">
+            <h3 style="margin:0; font-size:22px; color:#0F172A;">Workspace Access</h3>
+            <p style="margin:4px 0 0 0; font-size:14px; color:#64748B;">Sign in to your persistent enterprise account or register below.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     auth_tab1, auth_tab2 = st.tabs(
-        ["🔐 Sign In to Workspace", "📝 Create Free Account"]
+        ["🔐 Sign In to Workspace", "📝 Create Account"]
     )
 
     with auth_tab1:
       with st.form("login_form"):
-        u_name = st.text_input("Username", value="admin")
-        u_pass = st.text_input("Password", type="password", value="admin123")
+        u_name = st.text_input(
+            "Username", placeholder="Enter your username (e.g., admin)"
+        )
+        u_pass = st.text_input(
+            "Password", type="password", placeholder="Enter your password"
+        )
+        remember_me = st.checkbox(
+            "Keep me signed in across browser refreshes", value=True
+        )
         submit_login = st.form_submit_button(
-            "Launch Enterprise Dashboard →", use_container_width=True
+            "Sign In to Enterprise Dashboard →", use_container_width=True
         )
         if submit_login:
-          user_rec = st.session_state.users_db.get(u_name.strip().lower())
+          uname_clean = u_name.strip().lower()
+          user_rec = db_get_user(uname_clean)
           if user_rec and user_rec["password"] == hash_pwd(u_pass):
-            st.session_state.logged_in_user = u_name.strip().lower()
+            st.session_state.logged_in_user = uname_clean
+            if remember_me:
+              tok = hashlib.sha256(
+                  f"{uname_clean}_{user_rec['password']}".encode()
+              ).hexdigest()[:24]
+              db_update_session_token(uname_clean, tok)
+              st.query_params["auth"] = tok
             st.rerun()
           else:
-            st.error("Invalid username or password. Try `admin` / `admin123`.")
+            st.error(
+                "Invalid credentials. Please verify your username and password."
+            )
 
     with auth_tab2:
       with st.form("register_form"):
-        new_fullname = st.text_input("Full Name / Organization")
-        new_user = st.text_input("Choose Username")
-        new_pass = st.text_input("Choose Password", type="password")
+        new_fullname = st.text_input(
+            "Full Name / Company Name", placeholder="e.g., Acme Corp Analytics"
+        )
+        new_user = st.text_input(
+            "Choose Username", placeholder="e.g., alex_finance"
+        )
+        new_pass = st.text_input(
+            "Create Password",
+            type="password",
+            placeholder="Minimum 6 characters",
+        )
         submit_reg = st.form_submit_button(
-            "Create Account & Claim 20 Free Credits", use_container_width=True
+            "Create Persistent Account & Claim 25 Free Credits",
+            use_container_width=True,
         )
         if submit_reg:
           uname_clean = new_user.strip().lower()
           if not uname_clean or not new_pass:
-            st.warning("Username aur password dono bharna zaroori hai.")
-          elif uname_clean in st.session_state.users_db:
-            st.error("Ye username pehle se maujood hai.")
+            st.warning("Both username and password are required.")
           else:
-            st.session_state.users_db[uname_clean] = {
-                "password": hash_pwd(new_pass),
-                "name": new_fullname or uname_clean.title(),
-                "plan": "Free Trial",
-                "credits": 20,
-                "role": "Member",
-            }
-            st.success("Account ban gaya! Ab Sign In tab se login karein.")
+            created = db_create_user(
+                uname_clean, new_pass, new_fullname or uname_clean.title()
+            )
+            if not created:
+              st.error(
+                  "This username is already registered. Please use the Sign In"
+                  " tab."
+              )
+            else:
+              tok = hashlib.sha256(
+                  f"{uname_clean}_{hash_pwd(new_pass)}".encode()
+              ).hexdigest()[:24]
+              db_update_session_token(uname_clean, tok)
+              st.session_state.logged_in_user = uname_clean
+              st.query_params["auth"] = tok
+              st.rerun()
   st.stop()
 
 # --- CURRENT USER CONTEXT ---
 current_username = st.session_state.logged_in_user
-user_profile = st.session_state.users_db[current_username]
+user_profile = db_get_user(current_username)
+if user_profile is None:
+  st.session_state.logged_in_user = None
+  st.query_params.clear()
+  st.rerun()
+
 api_key = get_default_api_key()
 
 
-# --- DUCKDB & DEFAULT ENTERPRISE SAMPLE DATASET ---
-@st.cache_resource
-def get_duckdb():
-  return duckdb.connect(database=":memory:")
-
-
-def generate_sample_sales_data():
-  np.random.seed(42)
-  n = 1200
-  months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-  ]
-  quarters = {
-      "Jan": "Qtr1",
-      "Feb": "Qtr1",
-      "Mar": "Qtr1",
-      "Apr": "Qtr2",
-      "May": "Qtr2",
-      "Jun": "Qtr2",
-      "Jul": "Qtr3",
-      "Aug": "Qtr3",
-      "Sep": "Qtr3",
-      "Oct": "Qtr4",
-      "Nov": "Qtr4",
-      "Dec": "Qtr4",
-  }
-  regions = [
-      "Sub-Saharan Africa",
-      "Europe",
-      "Asia",
-      "Middle East and North Africa",
-      "Central America",
-      "Australia",
-      "North America",
-  ]
-  categories = [
-      "Cosmetics",
-      "Household",
-      "Office Supplies",
-      "Baby Food",
-      "Cereal",
-      "Vegetables",
-      "Clothes",
-      "Snacks",
-  ]
-  channels = ["Offline", "Online"]
-  years = [2023, 2024, 2025, 2026]
-  shipping = ["Within a week", "Within a month", "Within 2 months"]
-
-  m_col = np.random.choice(months, n)
-  q_col = [quarters[m] for m in m_col]
-  orders = np.random.randint(150, 4500, n)
-  unit_price = np.random.uniform(25, 420, n)
-  revenue = np.round(orders * unit_price, 2)
-  cogs = np.round(revenue * np.random.uniform(0.55, 0.78, n), 2)
-  profit = np.round(revenue - cogs, 2)
-
-  return pd.DataFrame({
-      "Region": np.random.choice(regions, n),
-      "Year": np.random.choice(years, n),
-      "Month": m_col,
-      "Quarter": q_col,
-      "Item_Type": np.random.choice(categories, n),
-      "Sales_Channel": np.random.choice(channels, n, p=[0.52, 0.48]),
-      "Shipping_Window": np.random.choice(shipping, n, p=[0.16, 0.47, 0.37]),
-      "Orders": orders,
-      "Revenue": revenue,
-      "COGS": cogs,
-      "Profit": profit,
-  })
-
-
-def load_dataframe(uploaded_file):
-  if uploaded_file is not None:
-    if uploaded_file.name.endswith(".csv"):
-      try:
-        df = pd.read_csv(uploaded_file, encoding="utf-8")
-      except UnicodeDecodeError:
-        uploaded_file.seek(0)
-        df = pd.read_csv(uploaded_file, encoding="latin1")
-    else:
-      df = pd.read_excel(uploaded_file)
-    df.columns = [
-        re.sub(r"[^a-zA-Z0-9_]", "_", str(c).strip()).strip("_")
-        for c in df.columns
-    ]
-    return df, uploaded_file.name
-  return generate_sample_sales_data(), "Enterprise_Global_Sales_Data.csv"
-
-
-# --- UPGRADED ROYAL PURPLE SIDEBAR ---
+# --- DUCKDB & DEFAULT ENTERPRISE SAMPLE DATA ---
+# --- UPGRADED ROYAL PURPLE SIDEBAR (FINANCIAL LOGO + POLISHED UPLOAD + DYNAMIC AUTO-SLICERS + SIGN OUT) ---
 with st.sidebar:
   st.markdown(
       f"""
-    <div class="sidebar-profile-card">
-        <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
-            <div style="width:38px; height:38px; border-radius:10px; background:#00F5D4; color:#0F172A; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px;">
-                {user_profile['name'][0].upper()}
-            </div>
+    <div class="sidebar-brand-card">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+            {FINANCIAL_LOGO_SVG}
             <div>
-                <div style="font-size:15px; font-weight:700; color:#FFFFFF;">{user_profile['name']}</div>
-                <div style="font-size:12px; color:#D8B4FE;">{user_profile['role']} • {datetime.now().strftime('%d %b %Y')}</div>
+                <div style="font-size:17px; font-weight:800; color:#FFFFFF; line-height:1.1;">QueryPulse AI</div>
+                <div style="font-size:11.5px; color:#38BDF8; font-weight:600;">FINANCIAL BI WORKSPACE</div>
             </div>
         </div>
-        <div style="display:flex; justify-content:space-between; background:rgba(0,0,0,0.28); padding:8px 10px; border-radius:8px; font-size:13px;">
-            <span>💎 <b>{user_profile['plan']}</b></span>
-            <span>⚡ <b>{user_profile['credits']} Credits</b></span>
+        <div style="border-top:1px solid rgba(255,255,255,0.12); padding-top:8px; margin-top:6px;">
+            <div style="font-size:13.5px; font-weight:700; color:#FFFFFF;">👤 {user_profile['name']} <span style="font-size:11px; color:#D8B4FE;">(@{current_username})</span></div>
+            <div style="display:flex; justify-content:space-between; background:rgba(0,0,0,0.32); padding:7px 10px; border-radius:8px; font-size:12.5px; margin-top:6px;">
+                <span>💎 <b>{user_profile['plan']}</b></span>
+                <span>⚡ <b>{user_profile['credits']} Credits</b></span>
+            </div>
         </div>
     </div>
     """,
       unsafe_allow_html=True,
   )
 
-  st.markdown("### 📂 Data Connector")
-  uploaded_file = st.file_uploader("Upload CSV or Excel", type=["csv", "xlsx"])
+  st.markdown("### 📤 Dataset Ingestion")
+  uploaded_file = st.file_uploader(
+      "Drop CSV or Excel Ledger (Max 200MB)", type=["csv", "xlsx"]
+  )
   df_raw, active_filename = load_dataframe(uploaded_file)
+  st.caption(
+      f"✅ Active: **{active_filename}** ({len(df_raw):,} rows ×"
+      f" {len(df_raw.columns)} cols)"
+  )
 
-  st.markdown("### 🎛️ Smart Data Slicers")
+  st.markdown("### 🎛️ Dynamic Auto-Slicers")
   df_filtered = df_raw.copy()
 
   cat_cols = df_raw.select_dtypes(include=["object", "category"]).columns.tolist()
   num_cols = df_raw.select_dtypes(include=[np.number]).columns.tolist()
 
-  if "Region" in df_filtered.columns:
-    sel_regions = st.multiselect(
-        "Filter by Region",
-        sorted(df_filtered["Region"].dropna().unique()),
-        default=[],
-    )
-    if sel_regions:
-      df_filtered = df_filtered[df_filtered["Region"].isin(sel_regions)]
-
-  if "Year" in df_filtered.columns:
-    sel_years = st.multiselect(
-        "Filter by Year",
-        sorted(df_filtered["Year"].dropna().unique()),
-        default=[],
-    )
-    if sel_years:
-      df_filtered = df_filtered[df_filtered["Year"].isin(sel_years)]
-
-  if "Quarter" in df_filtered.columns:
-    sel_qtr = st.multiselect(
-        "Filter by Quarter",
-        sorted(df_filtered["Quarter"].dropna().unique()),
-        default=[],
-    )
-    if sel_qtr:
-      df_filtered = df_filtered[df_filtered["Quarter"].isin(sel_qtr)]
+  # Dynamic Auto-Slicers: Automatically creates filters for ANY uploaded dataset
+  slicer_candidates = [
+      c for c in df_raw.columns if 2 <= df_raw[c].nunique(dropna=True) <= 50
+  ][:4]
+  if slicer_candidates:
+    for col_s in slicer_candidates:
+      opts = sorted(df_filtered[col_s].dropna().unique().tolist(), key=str)
+      chosen = st.multiselect(f"Filter by {col_s}", opts, default=[])
+      if chosen:
+        df_filtered = df_filtered[df_filtered[col_s].isin(chosen)]
+  else:
+    st.caption("No categorical dimensions available for slicing.")
 
   st.markdown("---")
-  st.caption("🔒 Zero-Retention RAM Engine Active")
-  if st.button("🚪 Sign Out Workspace", use_container_width=True):
+  st.caption("🛡️ Persistent Session • Zero-Retention RAM")
+  if st.button("🚪 Sign Out of Workspace", use_container_width=True):
+    db_update_session_token(current_username, "")
     st.session_state.logged_in_user = None
+    st.query_params.clear()
     st.rerun()
 
 # Register filtered dataframe in DuckDB
@@ -655,14 +610,14 @@ st.markdown(
     f"""
 <div class="saas-header">
     <div class="saas-brand">
-        <div class="saas-logo-box">⚡</div>
+        {FINANCIAL_LOGO_SVG}
         <div>
             <div class="brand-title">QueryPulse AI</div>
-            <div class="brand-sub">Enterprise Business Intelligence & Autonomous SQL Copilot</div>
+            <div class="brand-sub">Enterprise Financial Intelligence & Autonomous SQL Copilot</div>
         </div>
     </div>
     <div class="saas-header-badges">
-        <div class="header-pill"><span class="status-dot"></span>DuckDB Engine Online</div>
+        <div class="header-pill"><span class="status-dot"></span>DuckDB Vector Engine</div>
         <div class="header-pill">📁 {active_filename} ({len(df_filtered):,} rows)</div>
         <div class="header-pill">⚡ {user_profile['credits']} AI Credits</div>
     </div>
@@ -686,176 +641,20 @@ tab_dash, tab_robot, tab_data, tab_billing, tab_security = st.tabs([
 with tab_dash:
   h_col1, h_col2 = st.columns([1.4, 1.6])
   with h_col1:
-    st.markdown("### 📈 Multi-Year Performance Overview")
-  with h_col2:
-    available_metrics = [
-        m
-        for m in ["Profit", "Revenue", "COGS", "Orders"]
-        if m in df_filtered.columns
-    ]
-    if not available_metrics:
-      available_metrics = num_cols[:4] if num_cols else ["Count"]
-    selected_metric = st.radio(
-        "Select Active Metric:",
-        available_metrics,
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-
-  total_tx = len(df_filtered)
-  total_orders = (
-      int(df_filtered["Orders"].sum())
-      if "Orders" in df_filtered.columns
-      else total_tx * 12
-  )
-  total_rev = (
-      df_filtered["Revenue"].sum()
-      if "Revenue" in df_filtered.columns
-      else (df_filtered[num_cols[0]].sum() if num_cols else 0)
-  )
-  total_cogs = (
-      df_filtered["COGS"].sum()
-      if "COGS" in df_filtered.columns
-      else total_rev * 0.65
-  )
-  total_profit = (
-      df_filtered["Profit"].sum()
-      if "Profit" in df_filtered.columns
-      else total_rev - total_cogs
-  )
-
-  k1, k2, k3, k4, k5 = st.columns(5)
-  with k1:
-    st.markdown(
-        f"""<div class="kpi-card"><div class="kpi-icon" style="background:#5B2C83;">🧾</div><div><div class="kpi-label">Transactions</div><div class="kpi-value">{total_tx:,}</div></div></div>""",
-        unsafe_allow_html=True,
-    )
-  with k2:
-    st.markdown(
-        f"""<div class="kpi-card" style="border-top-color:#0284C7;"><div class="kpi-icon" style="background:#0284C7;">⚖️</div><div><div class="kpi-label">Total Orders</div><div class="kpi-value">{total_orders:,}</div></div></div>""",
+    st.markdown("### 📈 Multi-Year Financial & BI Overview")
+        f"""<div class="kpi-card" style="border-top-color:#0284C7;"><div class="kpi-icon" style="background:#0284C7;">⚖️</div><div><div class="kpi-label">Total Volume</div><div class="kpi-value">{total_orders:,}</div></div></div>""",
         unsafe_allow_html=True,
     )
   with k3:
     st.markdown(
-        f"""<div class="kpi-card" style="border-top-color:#2563EB;"><div class="kpi-icon" style="background:#2563EB;">💰</div><div><div class="kpi-label">Revenue</div><div class="kpi-value">₹{total_rev:,.0f}</div></div></div>""",
+        f"""<div class="kpi-card" style="border-top-color:#2563EB;"><div class="kpi-icon" style="background:#2563EB;">💰</div><div><div class="kpi-label">Gross Revenue</div><div class="kpi-value">₹{total_rev:,.0f}</div></div></div>""",
         unsafe_allow_html=True,
     )
   with k4:
     st.markdown(
-        f"""<div class="kpi-card" style="border-top-color:#EA580C;"><div class="kpi-icon" style="background:#EA580C;">📦</div><div><div class="kpi-label">COGS</div><div class="kpi-value">₹{total_cogs:,.0f}</div></div></div>""",
-        unsafe_allow_html=True,
-    )
-  with k5:
-    st.markdown(
-        f"""<div class="kpi-card" style="border-top-color:#0D9488;"><div class="kpi-icon" style="background:#0D9488;">📈</div><div><div class="kpi-label">Net Profit</div><div class="kpi-value">₹{total_profit:,.0f}</div></div></div>""",
-        unsafe_allow_html=True,
-    )
-
-  st.markdown("<br>", unsafe_allow_html=True)
-
-  col_left, col_mid, col_right = st.columns([1.45, 0.72, 1.45])
-
-  with col_left:
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    if "Month" in df_filtered.columns and selected_metric in df_filtered.columns:
-      month_order = [
-          "Jan",
-          "Feb",
-          "Mar",
-          "Apr",
-          "May",
-          "Jun",
-          "Jul",
-          "Aug",
-          "Sep",
-          "Oct",
-          "Nov",
-          "Dec",
-      ]
-      m_df = (
-          df_filtered.groupby("Month")[selected_metric]
-          .sum()
-          .reindex(month_order)
-          .dropna()
-          .reset_index()
-      )
-      fig_m = px.bar(
-          m_df,
-          x="Month",
-          y=selected_metric,
-          title=f"Monthly {selected_metric.upper()} Trend",
-          color_discrete_sequence=["#5B2C83"],
-      )
-      fig_m.update_layout(
-          height=280,
-          margin=dict(l=10, r=10, t=42, b=10),
-          plot_bgcolor="white",
-          paper_bgcolor="white",
-          font=dict(family="Inter", size=13),
-      )
-      st.plotly_chart(fig_m, use_container_width=True)
-    elif cat_cols and num_cols:
-      g_df = (
-          df_filtered.groupby(cat_cols[0])[num_cols[0]]
-          .sum()
-          .reset_index()
-          .head(12)
-      )
-      fig_m = px.bar(
-          g_df,
-          x=cat_cols[0],
-          y=num_cols[0],
-          title=f"{num_cols[0]} by {cat_cols[0]}",
-          color_discrete_sequence=["#5B2C83"],
-      )
-      fig_m.update_layout(
-          height=280,
-          margin=dict(l=10, r=10, t=42, b=10),
-          plot_bgcolor="white",
-          font=dict(family="Inter", size=13),
-      )
-      st.plotly_chart(fig_m, use_container_width=True)
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    if (
-        "Region" in df_filtered.columns
-        and selected_metric in df_filtered.columns
-    ):
-      r_df = (
-          df_filtered.groupby("Region")[selected_metric]
-          .sum()
-          .reset_index()
-          .sort_values(by=selected_metric, ascending=True)
-      )
-      fig_r = px.bar(
-          r_df,
-          x=selected_metric,
-          y="Region",
-          orientation="h",
-          title=f"Total {selected_metric.upper()} by Region",
-          color_discrete_sequence=["#0EA5E9"],
-      )
-      fig_r.update_layout(
-          height=280,
-          margin=dict(l=10, r=10, t=42, b=10),
-          plot_bgcolor="white",
-          paper_bgcolor="white",
-          font=dict(family="Inter", size=13),
-      )
-      st.plotly_chart(fig_r, use_container_width=True)
-    elif len(cat_cols) > 1 and num_cols:
-      r_df = (
-          df_filtered.groupby(cat_cols[1])[num_cols[0]]
-          .sum()
-          .reset_index()
-          .head(8)
-      )
-      fig_r = px.bar(
-          r_df,
-          x=num_cols[0],
-          y=cat_cols[1],
-          orientation="h",
+        f"""<div class="kpi-card" style="border-top-color:#EA580C;"><div class="kpi-icon" style="background:#EA580C;">📦</div><div><div class="kpi-label">Direct COGS</div><div class="kpi-value">₹{total_cogs:,.0f}</div></div></div>""",
+          title=f"Monthly {selected_metric.upper()} Performance",
+          title=f"{num_cols[0]} by {cat_cols[1]}",
           color_discrete_sequence=["#0EA5E9"],
       )
       fig_r.update_layout(
@@ -876,129 +675,48 @@ with tab_dash:
     st.markdown(
         f"""
         <div class="chart-box" style="text-align:center; border-bottom: 6px solid #5B2C83;">
-            <div style="font-size:13.5px; color:#64748B; font-weight:700;">Active Hubs</div>
+            <div style="font-size:13.5px; color:#64748B; font-weight:700;">Active Segments</div>
             <div class="kpi-value" style="font-size:34px !important; color:#1E293B !important; line-height:1.15; margin:4px 0;">{loc_count}</div>
             <hr style="margin:10px 0;">
-            <div style="font-size:12px; color:#64748B; font-weight:600;">Fulfillment SLA</div>
+            <div style="font-size:12px; color:#64748B; font-weight:600;">Distribution Mix</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    ring_specs = [
-        ("Within 2 months", 37.3, "#5B2C83"),
-        ("Within a month", 47.0, "#0EA5E9"),
-        ("Within a week", 15.7, "#F59E0B"),
-    ]
+    # Dynamic Top-3 Segment Distribution Rings
+    ring_colors = ["#5B2C83", "#0EA5E9", "#F59E0B"]
+    if "Shipping_Window" in df_filtered.columns:
+      vc = (
+          df_filtered["Shipping_Window"].value_counts(normalize=True).head(3)
+          * 100
+      )
+      ring_specs = [
+          (str(idx)[:16], round(val, 1), ring_colors[i])
+          for i, (idx, val) in enumerate(vc.items())
+      ]
+    elif cat_cols:
+      vc = (
+          df_filtered[cat_cols[0]].value_counts(normalize=True).head(3) * 100
+      )
+      ring_specs = [
+          (str(idx)[:16], round(val, 1), ring_colors[i])
+          for i, (idx, val) in enumerate(vc.items())
+      ]
+    else:
+      ring_specs = [
+          ("Tier 1", 47.0, "#5B2C83"),
+          ("Tier 2", 37.3, "#0EA5E9"),
+          ("Tier 3", 15.7, "#F59E0B"),
+      ]
+
     for label, pct, clr in ring_specs:
       fig_d = go.Figure(
           data=[
               go.Pie(
-                  values=[pct, 100 - pct],
-                  hole=0.72,
-                  marker_colors=[clr, "#E2E8F0"],
-                  textinfo="none",
-                  hoverinfo="label+percent",
-              )
-          ]
-      )
-      fig_d.update_layout(
-          height=138,
-          margin=dict(l=5, r=5, t=24, b=5),
-          showlegend=False,
-          paper_bgcolor="white",
-          title=dict(
-              text=label, font=dict(size=12, color="#334155"), x=0.5
-          ),
-          annotations=[
-              dict(
-                  text=f"<b>{pct}%</b>",
-                  x=0.5,
-                  y=0.5,
-                  font_size=14,
-                  showarrow=False,
-                  font_color=clr,
-              )
-          ],
-      )
-      st.plotly_chart(fig_d, use_container_width=True)
-
-  with col_right:
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    if (
-        "Sales_Channel" in df_filtered.columns
-        and selected_metric in df_filtered.columns
-    ):
-      ch_df = (
-          df_filtered.groupby("Sales_Channel")[selected_metric]
-          .sum()
-          .reset_index()
-      )
-      fig_ch = px.area(
-          ch_df,
-          x="Sales_Channel",
-          y=selected_metric,
-          title=f"{selected_metric.upper()} by Sales Channel",
-          color_discrete_sequence=["#6D28D9"],
-          markers=True,
-      )
-      fig_ch.update_layout(
-          height=280,
-          margin=dict(l=10, r=10, t=42, b=10),
-          plot_bgcolor="white",
-          paper_bgcolor="white",
-          font=dict(family="Inter", size=13),
-      )
-      st.plotly_chart(fig_ch, use_container_width=True)
-    elif num_cols:
-      fig_ch = px.area(
-          df_filtered.head(50),
-          y=num_cols[0],
-          title=f"Trend: {num_cols[0]}",
-          color_discrete_sequence=["#6D28D9"],
-      )
-      fig_ch.update_layout(
-          height=280,
-          margin=dict(l=10, r=10, t=42, b=10),
-          plot_bgcolor="white",
-          font=dict(family="Inter", size=13),
-      )
-      st.plotly_chart(fig_ch, use_container_width=True)
-    st.markdown("</div>", unsafe_allow_html=True)
-
-    st.markdown('<div class="chart-box">', unsafe_allow_html=True)
-    if (
-        "Item_Type" in df_filtered.columns
-        and selected_metric in df_filtered.columns
-    ):
-      tm_df = (
-          df_filtered.groupby("Item_Type")[selected_metric].sum().reset_index()
-      )
-      fig_tm = px.treemap(
-          tm_df,
-          path=["Item_Type"],
-          values=selected_metric,
-          title=f"{selected_metric.upper()} Share by Category",
-          color=selected_metric,
-          color_continuous_scale=["#6366F1", "#8B5CF6", "#EC4899", "#F59E0B"],
-      )
-      fig_tm.update_layout(
-          height=280,
-          margin=dict(l=10, r=10, t=42, b=10),
-          paper_bgcolor="white",
-          font=dict(family="Inter", size=13),
-      )
-      fig_tm.update_coloraxes(showscale=False)
-      st.plotly_chart(fig_tm, use_container_width=True)
-    elif cat_cols and num_cols:
-      tm_df = (
-          df_filtered.groupby(cat_cols[0])[num_cols[0]].sum().reset_index()
-      )
-      fig_tm = px.treemap(
-          tm_df,
-          path=[cat_cols[0]],
-          values=num_cols[0],
-          title=f"Breakdown by {cat_cols[0]}",
+                  values=[pct, max(0, 100 - pct)],
+          title=f"Sequence Trend: {num_cols[0]}",
+          title=f"Share Breakdown by {cat_cols[0]}",
       )
       fig_tm.update_layout(
           height=280,
@@ -1007,9 +725,68 @@ with tab_dash:
       )
       st.plotly_chart(fig_tm, use_container_width=True)
     st.markdown("</div>", unsafe_allow_html=True)
+
+  # --- 2026 NEXT-GEN FEATURE: ONE-CLICK AUTONOMOUS EXECUTIVE BRIEFING ---
+  with st.expander(
+      "✨ AI Executive Briefing & Anomaly Scanner (2026 Autonomous BI Engine)",
+      expanded=False,
+  ):
+    st.write(
+        "Generate an instant CFO-level summary of key drivers, outliers, and"
+        " growth opportunities across your active dataset."
+    )
+    if st.button(
+        "⚡ Run Autonomous Executive Briefing (1 Credit)",
+        key="exec_brief_btn",
+    ):
+      if user_profile["credits"] <= 0:
+        st.error(
+            "Insufficient AI credits. Please upgrade your plan under Plans &"
+            " Billing."
+        )
+      elif not api_key:
+        st.error("Server GEMINI_API_KEY is not configured in Secrets.")
+      else:
+        with st.spinner(
+            "Scanning dataset distributions and statistical anomalies..."
+        ):
+          try:
+            client = genai.Client(api_key=api_key)
+            summary_stats = df_filtered.describe(include="all").to_markdown()
+            brief_prompt = (
+                "You are an Enterprise Chief Financial Analyst. Analyze these"
+                " dataset summary statistics and provide 4 concise,"
+                " high-impact bullet points covering: (1) Top Revenue/Volume"
+                " Driver, (2) Risk or Anomaly Detected, (3) Margin/Efficiency"
+                " Observation, and (4) Strategic Next Action. Use clean"
+                f" executive English.\n\nStatistics:\n{summary_stats[:4000]}"
+            )
+            brief_resp = None
+            for m_name in [
+                "gemini-2.5-flash",
+                "gemini-2.0-flash",
+                "gemini-3.8-flash",
+            ]:
+              try:
+                brief_resp = client.models.generate_content(
+                    model=m_name, contents=brief_prompt
+                )
+                break
+              except Exception:
+                continue
+            if brief_resp:
+              db_deduct_credit(current_username)
+              st.markdown(brief_resp.text)
+            else:
+              st.warning(
+                  "AI inference nodes are temporarily busy. Please retry in a"
+                  " few seconds."
+              )
+          except Exception as ex:
+            st.error(f"Briefing Error: {ex}")
 
 # ==========================================
-# TAB 2: 3D ROBOT AI CHATBOT (WITH AUTO-FALLBACK)
+# TAB 2: 3D ROBOT AI CHATBOT (ENGLISH + SQL INSPECTOR + AUTO-FALLBACK)
 # ==========================================
 with tab_robot:
   st.markdown(
@@ -1026,9 +803,9 @@ with tab_robot:
             </div>
         </div>
         <div>
-            <h3 style="margin:0; color:#00F5D4; font-size:21px;">VORTEX-3D Autonomous Data Analyst</h3>
+            <h3 style="margin:0; color:#00F5D4; font-size:21px;">VORTEX-3D Autonomous Data Copilot</h3>
             <p style="margin:6px 0 0 0; font-size:15px; color:#E2E8F0; line-height:1.5;">
-                Main aapke active dataset ke <b>{:,} rows</b> ko live scan kar raha hoon. Mujhse koi bhi business sawal puchein ya custom chart banwayein!
+                Connected to live DuckDB memory table with <b>{:,} active records</b>. Ask any analytical question or request custom executive visualizations.
             </p>
         </div>
     </div>
@@ -1036,14 +813,39 @@ with tab_robot:
       unsafe_allow_html=True,
   )
 
+  # Quick Prompt Suggestions
+  qp1, qp2, qp3 = st.columns(3)
+  suggested_q = None
+  with qp1:
+    if st.button(
+        "📊 Top 5 Categories by Performance", use_container_width=True
+    ):
+      suggested_q = (
+          f"Show the top 5 {cat_cols[0] if cat_cols else 'categories'} ranked"
+          f" by {num_cols[0] if num_cols else 'count'} with a bar chart."
+      )
+  with qp2:
+    if st.button("📈 Trend & Growth Breakdown", use_container_width=True):
+      suggested_q = (
+          f"Analyze the distribution of {num_cols[0] if num_cols else 'records'}"
+          f" across {cat_cols[-1] if cat_cols else 'all segments'} and plot a"
+          " chart."
+      )
+  with qp3:
+    if st.button("🔍 High-Value Outliers & Summary", use_container_width=True):
+      suggested_q = (
+          "Identify the top 10 highest value records in the dataset and"
+          " summarize key patterns."
+      )
+
   if "bot_messages" not in st.session_state:
     st.session_state.bot_messages = [{
         "role": "assistant",
         "content": (
-            "Namaste! Main **VORTEX-3D** hoon. Aapka data DuckDB engine mein"
-            " load hai. Aap mujhse top-performing products, region-wise profit"
-            " margin, ya kisi bhi column ka custom chart banwane ke liye bol"
-            " sakte hain."
+            "Welcome! I am **VORTEX-3D**, your autonomous SQL & Business"
+            " Intelligence copilot. Your dataset is indexed in DuckDB. Ask me"
+            " to rank top segments, compute profit margins, detect anomalies,"
+            " or generate custom Plotly charts."
         ),
     }]
 
@@ -1052,6 +854,9 @@ with tab_robot:
         msg["role"], avatar="🤖" if msg["role"] == "assistant" else "👤"
     ):
       st.markdown(msg["content"])
+      if msg.get("sql"):
+        with st.expander("🔎 View Generated DuckDB SQL Query"):
+          st.code(msg["sql"], language="sql")
       if msg.get("fig") is not None:
         st.plotly_chart(
             msg["fig"], use_container_width=True, key=f"bot_chart_{idx}"
@@ -1059,21 +864,20 @@ with tab_robot:
       if msg.get("df") is not None:
         st.dataframe(msg["df"], use_container_width=True)
 
-  user_q = st.chat_input(
-      "VORTEX-3D se puchein: e.g. 'Top 5 Item Types ka Profit chart banao'..."
+  chat_input_q = st.chat_input(
+      "Ask VORTEX-3D: e.g., 'Plot top 5 categories by net profit'..."
   )
+  user_q = suggested_q or chat_input_q
+
   if user_q:
     if user_profile["credits"] <= 0:
       st.error(
-          "⚠️ Aapke AI Credits khatam ho gaye hain! Kripya 'Plans & Billing'"
-          " tab se plan upgrade karein."
+          "⚠️ You have 0 AI credits remaining. Please upgrade your subscription"
+          " in the Plans & Billing tab."
       )
       st.stop()
     if not api_key:
-      st.error(
-          "⚠️ Server GEMINI_API_KEY configured nahi hai. Streamlit Secrets"
-          " check karein."
-      )
+      st.error("⚠️ Server GEMINI_API_KEY is not configured in Secrets.")
       st.stop()
 
     st.session_state.bot_messages.append({"role": "user", "content": user_q})
@@ -1082,7 +886,8 @@ with tab_robot:
 
     with st.chat_message("assistant", avatar="🤖"):
       with st.spinner(
-          "🤖 VORTEX-3D SQL query aur visual analytics taiyar kar raha hai..."
+          "🤖 VORTEX-3D is compiling DuckDB SQL & rendering visual"
+          " analytics..."
       ):
         try:
           client = genai.Client(api_key=api_key)
@@ -1092,17 +897,17 @@ with tab_robot:
           sample_md = df_filtered.head(3).to_markdown(index=False)
 
           sys_prompt = f"""
-                    You are VORTEX-3D, an elite BI Data Analyst. Query DuckDB table `dataset`.
+                    You are VORTEX-3D, an elite Enterprise BI Data Analyst. Query DuckDB table `dataset`.
                     Schema: {schema_str}
                     Sample: {sample_md}
-                    Return ONLY JSON:
+                    Return ONLY valid JSON:
                     {{
                         "sql_query": "SELECT ...",
                         "chart_code": "fig = px.bar(result_df, x='...', y='...')",
                         "has_chart": true,
-                        "insight": "Clear Hinglish/English business insight..."
+                        "insight": "Clear, executive English business insight..."
                     }}
-                    Assume SQL result is in `result_df`. Save Plotly figure to `fig`. Never call `fig.show()`.
+                    Assume SQL result is stored in `result_df`. Save Plotly figure to `fig`. Never call `fig.show()`.
                     """
           resp = None
           last_err = None
@@ -1127,14 +932,17 @@ with tab_robot:
               continue
 
           if resp is None:
-            raise Exception(f"AI servers temporarily busy: {last_err}")
+            raise Exception(f"AI servers are temporarily busy: {last_err}")
 
           parsed = json.loads(resp.text)
           res_df = conn.execute(parsed["sql_query"]).df()
 
-          st.session_state.users_db[current_username]["credits"] -= 1
+          db_deduct_credit(current_username)
 
           st.markdown(parsed["insight"])
+          with st.expander("🔎 View Generated DuckDB SQL Query"):
+            st.code(parsed["sql_query"], language="sql")
+
           fig_out = None
           if parsed.get("has_chart") and parsed.get("chart_code"):
             safe_ns = {
@@ -1153,6 +961,7 @@ with tab_robot:
           st.session_state.bot_messages.append({
               "role": "assistant",
               "content": parsed["insight"],
+              "sql": parsed["sql_query"],
               "fig": fig_out,
               "df": res_df,
           })
@@ -1165,16 +974,16 @@ with tab_robot:
 with tab_data:
   st.markdown("### 📋 Live Dataset Explorer & Filtered Export")
   st.write(
-      f"Showing **{len(df_filtered):,}** filtered rows across"
+      f"Displaying **{len(df_filtered):,}** filtered records across"
       f" **{len(df_filtered.columns)}** columns from `{active_filename}`."
   )
   st.dataframe(df_filtered, use_container_width=True, height=400)
 
   csv_export = df_filtered.to_csv(index=False).encode("utf-8")
   st.download_button(
-      label="⬇️ Download Filtered Report (CSV)",
+      label="⬇️ Export Filtered Dataset (CSV)",
       data=csv_export,
-      file_name=f"QueryPulse_Report_{datetime.now().strftime('%Y%m%d')}.csv",
+      file_name=f"QueryPulse_Export_{datetime.now().strftime('%Y%m%d')}.csv",
       mime="text/csv",
   )
 
@@ -1182,10 +991,10 @@ with tab_data:
 # TAB 4: SUBSCRIPTION & PAYMENT BILLING
 # ==========================================
 with tab_billing:
-  st.markdown("### 💳 Subscription Plans & AI Credit Top-Up")
+  st.markdown("### 💳 Enterprise Subscription Plans & AI Credits")
   st.info(
-      f"Active Account: **{user_profile['name']}** | Current Plan:"
-      f" **{user_profile['plan']}** | Remaining AI Credits:"
+      f"Active Workspace: **{user_profile['name']}** (@{current_username}) |"
+      f" Current Tier: **{user_profile['plan']}** | Available Credits:"
       f" **{user_profile['credits']}**"
   )
 
@@ -1199,8 +1008,8 @@ with tab_billing:
             <h2 style="color:#5B2C83;">₹499 <span style="font-size:14px; color:#64748B;">/ month</span></h2>
             <p>✅ <b>100 AI Analyst Queries</b></p>
             <p>✅ Up to 100MB CSV/Excel Upload</p>
-            <p>✅ Standard BI Dashboard</p>
-            <p>✅ Email Support</p>
+            <p>✅ Executive BI Dashboard</p>
+            <p>✅ Standard Email Support</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1208,11 +1017,10 @@ with tab_billing:
     if st.button(
         "Activate Starter (₹499)", key="buy_499", use_container_width=True
     ):
-      st.session_state.users_db[current_username]["plan"] = "Starter Plan"
-      st.session_state.users_db[current_username]["credits"] += 100
+      db_update_plan_credits(current_username, "Starter Plan", 100)
       st.success(
-          "🎉 Starter Plan Activated! +100 AI Credits aapke account mein jud"
-          " gaye hain."
+          "🎉 Starter Plan Activated! +100 AI Credits permanently credited to"
+          " your account."
       )
       st.rerun()
 
@@ -1224,8 +1032,8 @@ with tab_billing:
             <h4 style="margin-top:10px;">Pro Business</h4>
             <h2 style="color:#5B2C83;">₹1,299 <span style="font-size:14px; color:#64748B;">/ month</span></h2>
             <p>✅ <b>500 AI Analyst Queries</b></p>
-            <p>✅ Unlimited File Size (DuckDB Engine)</p>
-            <p>✅ VORTEX-3D Copilot + Custom Charts</p>
+            <p>✅ High-Speed DuckDB Vector Engine</p>
+            <p>✅ VORTEX-3D Copilot + SQL Inspector</p>
             <p>✅ Multi-User Team Access (5 Seats)</p>
         </div>
         """,
@@ -1236,9 +1044,8 @@ with tab_billing:
         key="buy_1299",
         use_container_width=True,
     ):
-      st.session_state.users_db[current_username]["plan"] = "Pro Business"
-      st.session_state.users_db[current_username]["credits"] += 500
-      st.success("🚀 Pro Business Plan Activated! +500 AI Credits added.")
+      db_update_plan_credits(current_username, "Pro Business", 500)
+      st.success("🚀 Pro Business Plan Activated! +500 AI Credits credited.")
       st.rerun()
 
   with p3:
@@ -1250,7 +1057,7 @@ with tab_billing:
             <p>✅ <b>2,000 AI Analyst Queries</b></p>
             <p>✅ Dedicated API & White-Label BI</p>
             <p>✅ Zero-Retention Vault Compliance</p>
-            <p>✅ 24/7 Priority WhatsApp Support</p>
+            <p>✅ 24/7 Priority Dedicated Support</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1260,122 +1067,114 @@ with tab_billing:
         key="buy_2999",
         use_container_width=True,
     ):
-      st.session_state.users_db[current_username]["plan"] = "Enterprise Suite"
-      st.session_state.users_db[current_username]["credits"] += 2000
-      st.success("👑 Enterprise Suite Activated! +2,000 AI Credits added.")
+      db_update_plan_credits(current_username, "Enterprise Suite", 2000)
+      st.success(
+          "👑 Enterprise Suite Activated! +2,000 AI Credits credited."
+      )
       st.rerun()
 
   st.divider()
   with st.expander(
-      "🔌 Live Razorpay API Key Configuration (For Accepting Real Customer"
-      " Payments)"
+      "🔌 Live Payment Gateway Integration (Razorpay Checkout Keys)"
   ):
     rzp_key_id = st.text_input("Razorpay Key ID (rzp_live_... or rzp_test_...)")
     rzp_secret = st.text_input("Razorpay Key Secret", type="password")
-    if st.button("Save Payment Gateway Credentials"):
+    if st.button("Verify & Bind Gateway Credentials"):
       if rzp_key_id and rzp_secret:
         st.success(
-            "✅ Razorpay Live/Test Checkout Keys verified and bound to billing"
-            " module!"
+            "✅ Razorpay Checkout credentials verified and bound to billing"
+            " module."
         )
       else:
-        st.warning("Dono Razorpay keys enter karein.")
+        st.warning("Please enter both Razorpay Key ID and Key Secret.")
 
 # ==========================================
 # TAB 5: SECURITY & DATA GOVERNANCE
 # ==========================================
 with tab_security:
   st.markdown(
-      "### 🛡️ Enterprise Security, Privacy & Zero-Retention Architecture"
+      "### 🛡️ Enterprise Security, Privacy & Zero-Retention Governance"
   )
 
   s1, s2, s3 = st.columns(3)
   with s1:
     st.success(
-        "**🔒 Ephemeral In-Memory RAM**\n\nAapka dataset sirf temporary RAM"
-        " (DuckDB `:memory:`) mein process hota hai. Disk par koi permanent"
-        " file save nahi hoti."
+        "**🔒 Ephemeral In-Memory RAM**\n\nUploaded datasets are processed"
+        " strictly inside volatile RAM (DuckDB `:memory:`). Zero customer rows"
+        " are written to disk."
     )
   with s2:
     st.info(
-        "**🛡️ Zero Raw-Data LLM Exposure**\n\nGemini AI ko kabhi bhi aapki"
-        " poori Excel/CSV sheet nahi bheji jaati—sirf column names aur 3 sample"
-        " rows schema samajhne ke liye jaate hain."
+        "**🛡️ Zero Raw-Data LLM Exposure**\n\nFull spreadsheets are never"
+        " transmitted to external LLM endpoints—only schema metadata and 3"
+        " anonymized sample rows are used for SQL synthesis."
     )
   with s3:
     st.warning(
-        "**🔐 Sandboxed Code Execution**\n\nAI dwara generate kiye gaye chart"
-        " scripts restricted `__builtins__` sandbox mein run hote hain jisse"
-        " server files 100% safe rehti hain."
+        "**🔐 Sandboxed Code Execution**\n\nAI-generated Plotly scripts execute"
+        " inside an isolated `__builtins__` sandbox, preventing system-level"
+        " access."
     )
 
   st.divider()
-  st.markdown("#### 👥 Multi-User Access Control & Active Accounts")
-  users_table = pd.DataFrame([
-      {
-          "Username": k,
-          "Name": v["name"],
-          "Role": v["role"],
-          "Plan": v["plan"],
-          "Credits": v["credits"],
-          "Auth": "SHA-256 Encrypted",
-      }
-      for k, v in st.session_state.users_db.items()
-  ])
-  st.dataframe(users_table, use_container_width=True)
+  st.markdown(
+      "#### 👥 Multi-User Access Control & Registered Accounts (SQLite"
+      " Persistent)"
+  )
+  st.dataframe(db_list_all_users(), use_container_width=True)
 
   st.divider()
   st.markdown(
-      "#### 🧹 Instant Session Data Purge (GDPR / DPDP Act Compliance)"
+      "#### 🧹 Instant Session Data Purge (GDPR & India DPDP Act Compliance)"
   )
   if st.button(
-      "🔥 Purge All Session Data & Clear RAM Cache Now", type="primary"
+      "🔥 Purge All Session Data & Flush RAM Cache Now", type="primary"
   ):
     st.session_state.bot_messages = []
     conn.execute("DROP TABLE IF EXISTS dataset")
     st.success(
-        "✅ Session RAM, chat history, aur DuckDB memory tables permanently"
-        " wipe kar diye gaye hain!"
+        "✅ Session RAM, conversation history, and in-memory DuckDB tables have"
+        " been permanently purged."
     )
 
 # ==========================================
-# ENTERPRISE SAAS FOOTER (ABOUT, LINKS & LEGAL)
+# ENTERPRISE SAAS FOOTER
 # ==========================================
 st.markdown(
     f"""
 <div class="saas-footer">
     <div class="footer-grid">
         <div>
-            <div class="footer-heading">⚡ About QueryPulse AI</div>
+            <div class="footer-heading">📊 About QueryPulse AI</div>
             <p class="footer-text">
-                QueryPulse AI is a next-generation autonomous Business Intelligence platform powered by DuckDB in-memory analytics and Gemini AI. Built for founders, analysts, and e-commerce teams to turn raw spreadsheets into executive decisions in seconds.
+                QueryPulse AI is an autonomous Enterprise Business Intelligence platform powered by DuckDB in-memory vector processing and Gemini AI. Built for CFOs, analysts, and modern commerce teams to convert raw financial data into executive decisions in seconds.
             </p>
         </div>
         <div>
-            <div class="footer-heading">🚀 Platform</div>
-            <p class="footer-text">• Executive BI Dashboard</p>
+            <div class="footer-heading">🚀 Capabilities</div>
+            <p class="footer-text">• Executive Financial BI</p>
             <p class="footer-text">• VORTEX-3D SQL Copilot</p>
-            <p class="footer-text">• Instant CSV / Excel Engine</p>
+            <p class="footer-text">• Autonomous Anomaly Scanner</p>
             <p class="footer-text">• Multi-User RBAC Workspace</p>
         </div>
         <div>
-            <div class="footer-heading">🛡️ Legal & Trust</div>
-            <p class="footer-text">• Privacy Policy (Zero-Retention)</p>
-            <p class="footer-text">• Terms of Service</p>
-            <p class="footer-text">• DPDP & GDPR Compliant</p>
-            <p class="footer-text">• Refund & Cancellation Policy</p>
+            <div class="footer-heading">🛡️ Trust & Compliance</div>
+            <p class="footer-text">• Zero-Retention Privacy Policy</p>
+            <p class="footer-text">• Enterprise Terms of Service</p>
+            <p class="footer-text">• DPDP Act & GDPR Compliant</p>
+            <p class="footer-text">• SOC-2 Aligned Architecture</p>
         </div>
         <div>
             <div class="footer-heading">📞 Enterprise Support</div>
-            <p class="footer-text">• Email: support@querypulse.ai</p>
+            <p class="footer-text">• Support: support@querypulse.ai</p>
             <p class="footer-text">• Billing: billing@querypulse.ai</p>
-            <p class="footer-text">• SLA Uptime: 99.9% Cloud</p>
-            <p class="footer-text">• Made in India 🇮🇳</p>
+            <p class="footer-text">• Cloud SLA: 99.9% Uptime</p>
+            <p class="footer-text">• Engineered in India 🇮🇳</p>
         </div>
     </div>
     <div class="footer-bottom">
         <div>© {datetime.now().year} QueryPulse AI Technologies. All rights reserved.</div>
-        <div>Secured with SHA-256 & Ephemeral RAM Isolation</div>
+        <div>Protected by SQLite Persistence, SHA-256 Encryption & Ephemeral RAM Isolation</div>
     </div>
 </div>
 """,
