@@ -577,3 +577,7 @@ with tab_billing:
         if st.button("Activate Enterprise (₹2,999)", key="buy_2999", use_container_width=True):
 footer_html = f"""
 st.markdown(footer_html, unsafe_allow_html=True)
+
+...
+
+[Message clipped]  View entire message
